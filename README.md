@@ -7,7 +7,7 @@
 
 ---
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0--Production-00D4B2?style=flat-square)](#)
+[![Release](https://img.shields.io/badge/Release-v1.0.1--Production-00D4B2?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20(systemd%20%7C%20GNOME)-FF6B6B?style=flat-square)](#)
 [![Core Engine](https://img.shields.io/badge/Engine-Xray%20%7C%20V2Ray-4D96FF?style=flat-square)](#)
 [![Protocols](https://img.shields.io/badge/Protocols-VLESS%20%7C%20VMess%20%7C%20Trojan-6BCB77?style=flat-square)](#)
