@@ -130,23 +130,39 @@ if grep -q "MeetLite VPN Proxy Auto-Environment" "$BASHRC" 2>/dev/null; then
     sed -i '/# MeetLite VPN Proxy Auto-Environment/,/alias vpn=/d' "$BASHRC" 2>/dev/null || true
 fi
 
-# Clean any old alias vpn
+# Clean any old alias vpn or stale cbproxy blocks before rewriting managed hooks
 sed -i '/alias vpn=/d' "$BASHRC" 2>/dev/null || true
-
-if ! grep -q "CodebroAI cbproxy Auto-Environment" "$BASHRC" 2>/dev/null; then
-    cat >> "$BASHRC" << EOF
-
-# CodebroAI cbproxy Auto-Environment
-if [ -f "\$HOME/.config/cbproxy/.proxy_active" ]; then
-    export http_proxy="http://127.0.0.1:10809"
-    export https_proxy="http://127.0.0.1:10809"
-    export all_proxy="socks5://127.0.0.1:10808"
+if grep -q "CodebroAI cbproxy Auto-Environment" "$BASHRC" 2>/dev/null; then
+    sed -i '/# CodebroAI cbproxy Auto-Environment/,/alias cbproxy=/d' "$BASHRC" 2>/dev/null || true
+fi
+if grep -q "# >>> CodebroAI cbproxy >>>" "$BASHRC" 2>/dev/null; then
+    sed -i '/# >>> CodebroAI cbproxy >>>/,/# <<< CodebroAI cbproxy <<</d' "$BASHRC" 2>/dev/null || true
 fi
 
-alias cbproxy='source \$HOME/.local/bin/cbproxy'
+cat >> "$BASHRC" << 'EOF'
+
+# >>> CodebroAI cbproxy >>>
+_cbproxy_sync_env() {
+    if [ -f "$HOME/.config/cbproxy/.proxy_active" ]; then
+        export http_proxy="http://127.0.0.1:10809"
+        export https_proxy="http://127.0.0.1:10809"
+        export all_proxy="socks5://127.0.0.1:10808"
+        export HTTP_PROXY="http://127.0.0.1:10809"
+        export HTTPS_PROXY="http://127.0.0.1:10809"
+        export ALL_PROXY="socks5://127.0.0.1:10808"
+    elif [ "${http_proxy:-}" = "http://127.0.0.1:10809" ] || [ "${HTTP_PROXY:-}" = "http://127.0.0.1:10809" ] || [ "${https_proxy:-}" = "http://127.0.0.1:10809" ]; then
+        unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+    fi
+}
+_cbproxy_sync_env
+case ";${PROMPT_COMMAND:-};" in
+    *";_cbproxy_sync_env;"*) ;;
+    *) PROMPT_COMMAND="_cbproxy_sync_env${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;
+esac
+alias cbproxy='source $HOME/.local/bin/cbproxy'
+# <<< CodebroAI cbproxy <<<
 EOF
-    echo "[OK] Added cbproxy alias and environment hooks to ~/.bashrc"
-fi
+echo "[OK] Configured cbproxy alias and auto-sync environment hooks in ~/.bashrc"
 
 echo "-----------------------------------------"
 echo "[SUCCESS] Installation finished."

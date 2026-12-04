@@ -28,6 +28,14 @@ fi
 
 SERVICE_NAME="cbproxy"
 
+fail_exit() {
+    if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+        return 1
+    else
+        exit 1
+    fi
+}
+
 show_banner() {
     echo -e "${CYAN}${BOLD}"
     cat << 'EOF'
@@ -68,6 +76,9 @@ start_proxy() {
         export http_proxy="http://127.0.0.1:10809"
         export https_proxy="http://127.0.0.1:10809"
         export all_proxy="socks5://127.0.0.1:10808"
+        export HTTP_PROXY="http://127.0.0.1:10809"
+        export HTTPS_PROXY="http://127.0.0.1:10809"
+        export ALL_PROXY="socks5://127.0.0.1:10808"
         echo -e "${GREEN}[OK]${NC} Terminal environment variables injected"
 
         # IDE Auto-Detection & Hot-Reload
@@ -95,7 +106,7 @@ PYEOF
         show_status_inline
     else
         echo -e "${RED}[ERROR]${NC} Failed to start daemon. Inspect: journalctl --user -u $SERVICE_NAME -n 30"
-        exit 1
+        fail_exit
     fi
 }
 
@@ -107,7 +118,7 @@ stop_proxy() {
     # Disable GNOME System Proxy
     gsettings set org.gnome.system.proxy mode 'none' 2>/dev/null || true
     systemctl --user unset-environment http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY 2>/dev/null || true
-    rm -f "$FLAG_FILE"
+    rm -f "$FLAG_FILE" "$USER_CONFIG_DIR/.proxy_active" "$PROJECT_DIR/.proxy_active" 2>/dev/null || true
     unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
     
     # Reset Developer IDEs to direct connection
@@ -132,6 +143,7 @@ for path in ide_paths:
 PYEOF
     echo -e "${RED}${BOLD}[STOPPED]${NC} Proxy daemon stopped."
     echo -e "${YELLOW}>>${NC} System reverted to normal direct connection."
+    echo -e "${CYAN}[INFO]${NC} Tip: In other open terminal tabs, press Enter (or run: unset http_proxy https_proxy all_proxy)"
     echo ""
     show_status_inline
 }
@@ -149,7 +161,7 @@ show_status_inline() {
     else
         echo -e ":: ${BOLD}CONNECTION STATUS${NC} ::"
         echo -e "   [Daemon]     : ${RED}${BOLD}Inactive (Stopped)${NC}"
-        REAL_IP=$(curl -s -m 5 https://api.ipify.org 2>/dev/null)
+        REAL_IP=$(curl --noproxy '*' -s -m 5 https://api.ipify.org 2>/dev/null)
         if [ -n "$REAL_IP" ]; then
             echo -e "   [Public IP]  : ${RED}${BOLD}$REAL_IP${NC} (Direct ISP Connection - No Proxy)"
         else
@@ -173,7 +185,7 @@ import_link() {
 
     if [ -z "$LINK" ]; then
         echo -e "${RED}[ERROR]${NC} No configuration link provided."
-        exit 1
+        fail_exit
     fi
 
     echo -e "${CYAN}[INFO]${NC} Parsing link and building config.json..."
@@ -367,6 +379,6 @@ case "$1" in
         ;;
     *)
         show_help
-        exit 1
+        fail_exit
         ;;
 esac
