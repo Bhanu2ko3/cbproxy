@@ -7,7 +7,7 @@
 
 ---
 
-[![Release](https://img.shields.io/badge/Release-v1.0.1--Production-00D4B2?style=flat-square)](#)
+[![Release](https://img.shields.io/badge/Release-v1.1.0--Production-00D4B2?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20(systemd%20%7C%20GNOME)-FF6B6B?style=flat-square)](#)
 [![Core Engine](https://img.shields.io/badge/Engine-Xray%20%7C%20V2Ray-4D96FF?style=flat-square)](#)
 [![Protocols](https://img.shields.io/badge/Protocols-VLESS%20%7C%20VMess%20%7C%20Trojan-6BCB77?style=flat-square)](#)
@@ -27,10 +27,11 @@
   1. **Desktop & Browsers:** Synchronizes with GNOME Desktop Proxy (`org.gnome.system.proxy`) for Chrome, Firefox, Brave, and native desktop clients.
   2. **Shell Environment:** Injects `http_proxy`, `https_proxy`, and `all_proxy` dynamically into terminal sessions for CLI utilities (`curl`, `git`, `npm`, `pip`, `docker`).
   3. **Developer IDEs:** Performs hot-reload configuration for **Antigravity IDE**, **Visual Studio Code**, and **VSCodium** user settings without restarting background AI daemons.
-- **Multi-Protocol Engine:** Auto-parses and builds valid Xray/V2Ray client configurations from raw URLs:
-  - `vless://` (Lightweight stateless tunneling)
+- **Multi-Protocol & Transport Engine:** Auto-parses and builds valid Xray-core v26+ client configurations from raw URLs:
+  - `vless://` (Standard TLS, **VLESS REALITY** with `xtls-rprx-vision`, and `pinnedPeerCertSha256`)
   - `vmess://` (Base64 JSON encoded standard)
   - `trojan://` (Stealth HTTPS disguise)
+  - Supports **TCP**, **WebSocket (`ws`)**, and **gRPC** transport layers out of the box.
 - **Localhost Loopback Isolation:** All inbound listeners bind exclusively to `127.0.0.1`. Completely inaccessible from external networks or local Wi-Fi.
 
 ---

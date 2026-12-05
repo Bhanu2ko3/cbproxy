@@ -212,17 +212,23 @@ try:
         network = qs.get("type", ["tcp"])[0]
         fp = qs.get("fp", ["chrome"])[0]
         encryption = qs.get("encryption", ["none"])[0]
+        flow = qs.get("flow", [""])[0]
         alpn_raw = qs.get("alpn", [None])[0]
         alpn = [x.strip() for x in unquote(alpn_raw).split(",")] if alpn_raw else None
+        pcs = qs.get("pcs", [None])[0]
+        vcn = qs.get("vcn", [host])[0]
 
         if protocol == "vless":
+            user_obj = {"id": auth, "encryption": encryption}
+            if flow:
+                user_obj["flow"] = flow
             outbound = {
                 "protocol": "vless",
                 "settings": {
                     "vnext": [{
                         "address": host,
                         "port": port,
-                        "users": [{"id": auth, "encryption": encryption}]
+                        "users": [user_obj]
                     }]
                 }
             }
@@ -238,19 +244,50 @@ try:
                 }
             }
 
-        tls_settings = {
-            "serverName": sni,
-            "verifyPeerCertByName": host,
-            "fingerprint": fp
-        }
-        if alpn:
-            tls_settings["alpn"] = alpn
-
-        outbound["streamSettings"] = {
+        stream_settings = {
             "network": network,
-            "security": security,
-            "tlsSettings": tls_settings
+            "security": security
         }
+
+        if security == "reality":
+            pbk = qs.get("pbk", [""])[0]
+            sid = qs.get("sid", [""])[0]
+            spx = unquote(qs.get("spx", ["/"])[0])
+            if not pbk:
+                raise ValueError("Reality link is missing public key (pbk)")
+            stream_settings["realitySettings"] = {
+                "show": False,
+                "fingerprint": fp,
+                "serverName": sni,
+                "publicKey": pbk,
+                "shortId": sid,
+                "spiderX": spx
+            }
+        elif security == "tls":
+            tls_settings = {
+                "serverName": sni,
+                "fingerprint": fp
+            }
+            if pcs:
+                tls_settings["pinnedPeerCertSha256"] = pcs
+            else:
+                tls_settings["verifyPeerCertByName"] = vcn
+            if alpn:
+                tls_settings["alpn"] = alpn
+            stream_settings["tlsSettings"] = tls_settings
+
+        if network == "ws":
+            ws_path = unquote(qs.get("path", ["/"])[0])
+            ws_host = qs.get("host", [sni])[0]
+            stream_settings["wsSettings"] = {
+                "path": ws_path,
+                "headers": {"Host": ws_host}
+            }
+        elif network == "grpc":
+            svc_name = qs.get("serviceName", [""])[0]
+            stream_settings["grpcSettings"] = {"serviceName": svc_name}
+
+        outbound["streamSettings"] = stream_settings
 
     elif link.startswith("vmess://"):
         protocol = "vmess"

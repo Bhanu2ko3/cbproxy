@@ -9,6 +9,11 @@ __pycache__/
 *.py[cod]
 
 # Sensitive credentials & active connection configs
+.keys/
+*.key
+*.pem
+PRIVATE-GUIDE.md
+*.local.md
 config/config.json
 config/vless.txt
 vless.txt
