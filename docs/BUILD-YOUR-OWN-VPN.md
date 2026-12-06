@@ -1,196 +1,191 @@
-# 🚀 Complete Blueprint: Deploying Your Own Private VLESS Cloud Proxy Server
+# Complete Blueprint: Deploying Your Own Private VLESS Cloud Proxy Server
 
-A comprehensive, step-by-step engineering guide to deploying, configuring, and maintaining your own high-speed, private VLESS & Xray proxy gateway on cloud infrastructure.
+A comprehensive engineering guide to deploying, hardening, and maintaining your own high-speed, private VLESS (REALITY or TLS) proxy gateway on Linux cloud infrastructure, integrated with **cbproxy**.
 
 ---
 
-## 📑 Table of Contents
+## Table of Contents
 1. [Architecture Overview](#1-architecture-overview)
-2. [Prerequisites & Cost Estimation](#2-prerequisites--cost-estimation)
+2. [Prerequisites & VPS Options](#2-prerequisites--vps-options)
 3. [Step 1: Provisioning the Cloud VPS](#step-1-provisioning-the-cloud-vps)
-4. [Step 2: Server Security & Hardening](#step-2-server-security--hardening)
+4. [Step 2: Server Security, Firewall & Kernel Tuning (BBR)](#step-2-server-security-firewall--kernel-tuning-bbr)
 5. [Step 3: Installing 3X-UI (Xray Management Panel)](#step-3-installing-3x-ui-xray-management-panel)
-6. [Step 4: Configuring the VLESS Inbound with TLS Transport](#step-4-configuring-the-vless-inbound-with-tls-transport)
-7. [Step 5: Testing & Connecting to Your cbproxy Client](#step-5-testing--connecting-to-your-cbproxy-client)
-8. [Step 6: Phone Setup (Android & iOS)](#step-6-phone-setup-android--ios)
-9. [Step 7: High-Availability & Long-Term Reliability Strategy](#step-7-high-availability--long-term-reliability-strategy)
+6. [Step 4: Configuring the VLESS Inbound (REALITY or TLS)](#step-4-configuring-the-vless-inbound-reality-or-tls)
+7. [Step 5: Connecting Your cbproxy Client](#step-5-connecting-your-cbproxy-client)
+8. [Step 6: Mobile Client Setup (Android & iOS)](#step-6-mobile-client-setup-android--ios)
+9. [Step 7: High-Availability & Security Best Practices](#step-7-high-availability--security-best-practices)
 
 ---
 
 ## 1. Architecture Overview
 
-```
+```text
 +-------------------------------------------------------------+
-|                     Client Device (Laptop)                  |
-|  [Chrome / Antigravity]                                     |
+|                     Client Device (Linux)                   |
+|  [Chrome / Terminal / Antigravity / VS Code]                |
 |             |                                               |
-|             v (HTTP Proxy: 127.0.0.1:10809)                 |
-|       Local V2Ray Core                                      |
-|  (Packs data into VLESS, sets TLS: Chrome fp, Port: 443)    |
+|             v (Local Inbound: HTTP 10809 / SOCKS5 10808)    |
+|       Local cbproxy / Xray-Core Engine                      |
+|  (Encrypts into VLESS REALITY/TLS, Chrome uTLS fingerprint) |
 +-------------------------------------------------------------+
                               |
-                              v (Encrypted TLS over Port 443)
+                              v (Encrypted TLS 1.3 over Port 443)
 +-------------------------------------------------------------+
 |              Intermediate Network / Gateway                 |
-|  Network Firewall / DPI sees:                               |
 |  - Destination Port: 443 (Standard HTTPS)                   |
 |  - TLS Handshake   : Valid TLS 1.3 ClientHello              |
-|  - Verdict         : Legitimate Encrypted Web Traffic       |
 +-------------------------------------------------------------+
                               |
-                              v (Forwarded directly)
+                              v
 +-------------------------------------------------------------+
-|                Your Cloud VPS (e.g., Hetzner / Contabo)     |
+|                Your Private Cloud VPS                       |
 |  3X-UI / Xray-Core Daemon (Port 443)                        |
-|  - Validates Client UUID                                    |
-|  - Strips outer TLS transport wrapper                       |
-|  - Forwards requests to destination (Google, GitHub, etc.)  |
+|  - Authenticates Client UUID & X25519 Key                   |
+|  - Unwraps outer TLS transport                              |
+|  - Forwards traffic to destination (GitHub, Google, etc.)   |
 +-------------------------------------------------------------+
                               |
-                              v (Unrestricted Gigabit Internet)
+                              v
 +-------------------------------------------------------------+
 |                     Target Web Endpoints                    |
-|   (Google DeepMind, YouTube, GitHub, OpenAI, etc.)          |
 +-------------------------------------------------------------+
 ```
 
 ---
 
-## 2. Prerequisites & Cost Estimation
+## 2. Prerequisites & VPS Options
 
-| Component | Recommended Provider | Specs | Estimated Cost |
+| Provider | Typical Free / Entry Tier | Specs | Notes |
 | :--- | :--- | :--- | :--- |
-| **Cloud VPS** | [Hetzner Cloud](https://www.hetzner.com/cloud) *(Best value)* or [DigitalOcean](https://digitalocean.com) | 1 vCPU, 1 GB RAM, 20 GB SSD, 20 TB Traffic | ~€3.50 – $4.00 / mo (~LKR 1,200) |
-| **Location** | Germany (Falkenstein) or Singapore | Singapore gives ~40ms ping; Germany gives ~130ms ping | Included |
-| **Operating System** | Ubuntu 22.04 LTS or 24.04 LTS | 64-bit x86 | Free |
-| **Domain (Optional)** | Namecheap / Cloudflare | Any `.xyz`, `.top` or free subdomain | ~$1 – $3 / year (or Free) |
-
-> [!TIP]
-> **Free Tier Option:** You can also deploy this on **Oracle Cloud Always Free Tier** (VM.Standard.A1.Flex or E2.1.Micro) for **$0/month forever**. However, Hetzner offers significantly better network stability and IP reputation.
+| **Oracle Cloud (OCI)** | Always Free (`E2.1.Micro` / `A1.Flex`) | 1–4 vCPU, 1–24 GB RAM, **10 TB/mo Egress** | `$0/month` forever within Always Free limits |
+| **Hetzner Cloud** | Entry Cloud (`CX23` / `CAX11`) | 2 vCPU, 4 GB RAM, **20 TB Traffic** (EU) | Excellent IP reputation and network stability |
+| **RackNerd / KVM Promo** | Annual Budget VPS (US) | 1 vCPU, 1 GB RAM, 1–2 TB Traffic | Low-cost annual promotional plans |
+| **Operating System** | Ubuntu `20.04` / `22.04` / `24.04` LTS | 64-bit x86 or ARM | Clean minimal image recommended |
 
 ---
 
-## 3. Step 1: Provisioning the Cloud VPS
+## Step 1: Provisioning the Cloud VPS
 
-1. Sign up on your chosen cloud provider (e.g., **Hetzner Cloud** or **DigitalOcean**).
-2. Create a new server instance:
-   - **Image:** Ubuntu 22.04 LTS or 24.04 LTS
-   - **Type:** Shared CPU (1 vCPU, 1 GB RAM or 2 GB RAM)
-   - **Location:** 
-     - **Singapore:** Lowest latency (ideal for gaming & interactive coding).
-     - **Germany / Finland:** Highest bandwidth allowance (Hetzner gives 20 TB/month).
-   - **Authentication:** SSH Key (Recommended) or Root Password.
-3. Once booted, copy your server's **Public IPv4 Address** (e.g. `123.45.67.89`).
+1. Create a Linux instance (Ubuntu LTS) in a region close to you or supported by your target services.
+2. Assign a **Public IPv4 address** (leave IPv6 disabled if your cloud subnet does not support clean IPv6 routing).
+3. Download and store your SSH private key securely (`chmod 600 your-key.key`).
+4. In your cloud provider's firewall (**Security List** / Cloud Firewall), open:
+   - **TCP `22`**: SSH administration
+   - **TCP `443`**: VLESS REALITY/TLS proxy traffic
+   - *(Optional)* **TCP `80`**: Only needed if issuing Let's Encrypt domain certificates for standard TLS.
+   - *(Recommended)* Keep admin panel port **`2053` closed** to the public internet and access it exclusively via an encrypted **SSH tunnel**.
 
 ---
 
-## 4. Step 2: Server Security & Hardening
+## Step 2: Server Security, Firewall & Kernel Tuning (BBR)
 
-Log in to your server via terminal:
+Log in to your server:
 ```bash
-ssh root@YOUR_SERVER_IP
+ssh -i /path/to/your-key.key ubuntu@YOUR_SERVER_IP
 ```
 
-Run basic system updates and enable a firewall:
+### 1. Enable 1 GB Swap & TCP BBR Congestion Control
+Enabling **BBR** significantly improves throughput and latency over wireless/mobile connections:
+
 ```bash
-# 1. Update package lists
-apt update && apt upgrade -y
+# Add 1 GB swapfile (recommended on 1 GB RAM instances)
+sudo fallocate -l 1G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo "/swapfile none swap sw 0 0" | sudo tee -a /etc/fstab
 
-# 2. Install basic utility tools
-apt install -y curl wget git ufw fail2ban
-
-# 3. Configure Firewall (Allow SSH, HTTP, HTTPS, and 3X-UI panel)
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow 22/tcp      # SSH
-ufw allow 80/tcp      # HTTP
-ufw allow 443/tcp     # HTTPS / VLESS Tunnel
-ufw allow 2053/tcp    # 3X-UI Admin Dashboard
-ufw --force enable
+# Enable BBR congestion control
+echo "net.core.default_qdisc=fq" | sudo tee -a /etc/sysctl.conf
+echo "net.ipv4.tcp_congestion_control=bbr" | sudo tee -a /etc/sysctl.conf
+sudo sysctl -p
 ```
+
+### 2. Configure OS Firewall
+- **Standard Ubuntu (`ufw`):**
+  ```bash
+  sudo apt update && sudo apt install -y curl socat ufw
+  sudo ufw default deny incoming
+  sudo ufw default allow outgoing
+  sudo ufw allow 22/tcp
+  sudo ufw allow 443/tcp
+  sudo ufw --force enable
+  ```
+- **Oracle Cloud (OCI) Ubuntu Images (`iptables` note):**
+  OCI Ubuntu images include a default `REJECT` rule in `iptables` ahead of `ufw`. Insert Port `443` before the `REJECT` rule and persist it:
+  ```bash
+  sudo iptables -L INPUT -n --line-numbers
+  sudo iptables -I INPUT 5 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+  sudo netfilter-persistent save
+  ```
 
 ---
 
-## 5. Step 3: Installing 3X-UI (Xray Management Panel)
+## Step 3: Installing 3X-UI (Xray Management Panel)
 
-[3X-UI](https://github.com/MHSanaei/3x-ui) is the modern, open-source web interface that manages Xray-core seamlessly without manual JSON editing.
+[3X-UI](https://github.com/MHSanaei/3x-ui) is an actively maintained open-source panel for managing Xray-core inbounds, clients, and traffic telemetry.
 
-Run the official one-step installer:
+Run the official installer:
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
 ```
 
-During installation, the script will prompt you:
-1. **Set Username:** Choose an admin username (e.g., `admin`).
-2. **Set Password:** Choose a strong password.
-3. **Set Port:** Press `Enter` for default `2053` (or choose a custom port).
+*(Note: On IPv4-only VMs where `curl` stalls resolving `raw.githubusercontent.com` over IPv6, add `ipv4` to `~/.curlrc` and `/root/.curlrc` before running the installer.)*
 
-Once installed, check status:
+Save the generated credentials (`Username`, `Password`, `Port`, `WebBasePath`).
+
+### Securely Access the Panel via SSH Tunnel
+From your local machine, forward port `2053` over SSH (no need to expose `2053` publicly):
 ```bash
-x-ui status
+ssh -N -L 2053:127.0.0.1:2053 -i /path/to/your-key.key ubuntu@YOUR_SERVER_IP
 ```
-
-Now open your web browser on your laptop and visit:
-👉 `http://YOUR_SERVER_IP:2053`
-
-Log in using the credentials you just created.
+Open `http://127.0.0.1:2053/<YOUR_WEB_BASE_PATH>` in your local browser.
 
 ---
 
-## 6. Step 4: Configuring the VLESS Inbound with TLS Transport
+## Step 4: Configuring the VLESS Inbound (REALITY or TLS)
 
-Once inside the 3X-UI dashboard:
+### Option A: VLESS + REALITY (Recommended — No Domain Required)
+REALITY uses X25519 key verification and negotiates genuine TLS 1.3 handshakes with a target site, eliminating the need for your own domain or SSL certificate renewals.
 
-1. Click on **Inbounds** (in the left navigation menu) ➡️ Click **Add Inbound** (`+` button).
-2. Fill in the configuration details as follows:
+1. Inside 3X-UI → **Inbounds** → **Add Inbound**:
+   | Field | Value | Notes |
+   | :--- | :--- | :--- |
+   | **Remark** | `Codebro-Private` | Custom tunnel label |
+   | **Protocol** | `vless` | High-performance stateless transport |
+   | **Port** | `443` | Standard HTTPS port |
+   | **Client Flow** | `xtls-rprx-vision` | Eliminates TLS-in-TLS signatures |
+   | **Network** | `tcp` | Raw TCP transport |
+   | **Security** | `reality` | Modern TLS 1.3 stealth transport |
+   | **Dest (Target)** | `example.com:443` | Target TLS 1.3 + H2 capable site |
+   | **Server Names (SNI)** | `example.com` | Must match Dest domain |
+   | **uTLS** | `chrome` | Browser fingerprint |
+2. Click **Get New Cert** (generates X25519 `privateKey` and `publicKey`), add a random `shortId`, and save.
+3. Click **`⋮` → Export All URLs** (ensure **External Proxy** or **Public IPv4 Override** is set to `YOUR_SERVER_IP` if accessing the panel via `127.0.0.1` SSH tunnel).
 
-| Field | Value | Explanation |
-| :--- | :--- | :--- |
-| **Remark** | `Codebro-Private` | Any nickname for your tunnel |
-| **Protocol** | `vless` | Lightweight, high-performance protocol |
-| **Listening IP** | `0.0.0.0` | Listens on all interfaces |
-| **Port** | `443` | Crucial: Must be 443 (standard HTTPS port) |
-| **Client ID (UUID)** | Auto-generated | Keep this unique UUID |
-| **Transmission (Network)** | `tcp` | Fast, standard transport |
-| **Security** | `tls` | Enables TLS transport security |
-| **SNI** | `your-domain.com` | Standard TLS Server Name Indication header |
-| **uTLS (Fingerprint)** | `chrome` | Masks traffic as genuine Google Chrome browser |
-| **ALPN** | `h2,http/1.1` | HTTP/2 and HTTP/1.1 support |
-
-3. Under **Certificates**:
-   - If using a domain: Select your domain's Let's Encrypt certificate.
-   - If using pure IP / Reality: Enable **Reality** mode, which utilizes REALITY protocol masquerading to negotiate TLS directly with web endpoints.
-
-4. Click **Create / Save**.
-
-5. On the inbound card, click the **QR / Link Icon** (Show Link) and click **Copy**.
-   - Your link will look like:
-     ```text
-     vless://<UUID>@YOUR_SERVER_IP:443?alpn=h2%2Chttp%2F1.1&encryption=none&fp=chrome&security=tls&sni=your-domain.com&type=tcp#Codebro-Private
-     ```
+### Option B: VLESS + Standard TLS (Custom Domain)
+If using your own domain (`vpn.yourdomain.com`) with an A record (`DNS Only` / Proxy OFF):
+1. Open Port `80` temporarily to issue a Let's Encrypt certificate via `x-ui` or `acme.sh`.
+2. Set **Security** to `tls`, attach your certificate, and export the `vless://` link.
 
 ---
 
-## 7. Step 5: Connecting to Your cbproxy Client
+## Step 5: Connecting Your cbproxy Client
 
-On your local machine:
+On your Linux workstation:
 
-Simply run the cbproxy auto-importer:
 ```bash
-cbproxy import "YOUR_COPIED_VLESS_LINK"
-```
+# Import the exported vless:// link (supports both REALITY and TLS)
+cbproxy import "YOUR_EXPORTED_VLESS_LINK"
 
-Then start the proxy:
-```bash
+# Start the daemon and configure GNOME, Shell, and IDEs
 cbproxy on
-```
 
-Verify your connection and external IP:
-```bash
+# Verify active status and external IP
 cbproxy status
 ```
 
-You should see:
+Expected output:
 ```text
 :: CONNECTION STATUS ::
    [Daemon]     : Active (Running: cbproxy)
@@ -199,54 +194,19 @@ You should see:
 
 ---
 
-## 8. Step 6: Phone Setup (Android & iOS)
+## Step 6: Mobile Client Setup (Android & iOS)
 
-### Android:
-1. Install **v2rayNG** or **NekoBox** from Google Play Store or GitHub.
-2. Open the app ➡️ Tap `+` (Top right) ➡️ Select **Import config from Clipboard**.
-3. Tap the connected server and tap the **V** button (Connect) at the bottom.
-4. Your entire Android phone now routes through your private cloud tunnel!
-
-### iOS (iPhone):
-1. Install **V2Box** or **Streisand** from Apple App Store.
-2. Tap **Configs** ➡️ **+** ➡️ **Import from Clipboard**.
-3. Toggle the connect switch.
+- **Android:** Install **v2rayNG** or **NekoBox** → tap `+` → **Import config from Clipboard** → tap Connect.
+- **iOS:** Install **V2Box** or **Streisand** → tap **+** → **Import from Clipboard** → toggle Connect.
 
 ---
 
-## 9. Step 7: High-Availability & Long-Term Reliability Strategy
+## Step 7: High-Availability & Security Best Practices
 
-To ensure your private cloud proxy maintains maximum uptime and connection reliability:
-
-### 1. The Dedicated User Advantage
-Because you are operating a private single-user gateway, your bandwidth consumption mimics normal professional development activity without triggering threshold alerts associated with overloaded commercial VPN servers.
-
-### 2. High-Availability Failover Options:
-If your VPS IP encounters routing congestion or latency:
-1. In **Hetzner / DigitalOcean**, simply reassign the IPv4 address or attach a floating IP.
-2. Or configure a **Cloudflare CDN** reverse proxy in front of your server (`WebSocket + CDN` mode), which masks the server's direct IP behind Cloudflare's global edge network.
-
-### 3. Server Maintenance Commands:
-```bash
-# Check resource usage on your VPS
-htop
-
-# Check 3X-UI service status
-x-ui status
-
-# Restart 3X-UI if needed
-x-ui restart
-```
+1. **Private Access Only:** Restrict client UUIDs to yourself and trusted individuals with per-client traffic limits in 3X-UI.
+2. **Keep Admin Ports Private:** Never leave `2053` open to `0.0.0.0/0` without HTTPS; use the SSH tunnel (`ssh -N -L 2053:127.0.0.1:2053 ...`).
+3. **Avoid Public Torrents:** Never route public P2P/torrent traffic through cloud VPS providers to avoid DMCA/abuse suspension.
+4. **Separate Personal/Business Domains:** Prefer VLESS REALITY (no domain) or a dedicated domain rather than exposing production SaaS or portfolio domains in public Certificate Transparency logs.
 
 ---
-
-## 🏆 Summary Checklist
-
-- [x] VPS provisioned on Hetzner / DigitalOcean
-- [x] Firewall configured with ports `22`, `443`, and `2053` open
-- [x] 3X-UI installed via one-line installer
-- [x] VLESS inbound created with `port: 443`, TLS enabled, `fp: chrome`
-- [x] VLESS link imported to local client via `cbproxy import`
-- [x] Verified routing via `cbproxy status`
-
 *Maintained by CodebroAI Software Studio — Technical Documentation.*

@@ -108,12 +108,20 @@ cbproxy/
 │   ├── cbproxy.service          # User systemd service unit template (%h specifier)
 │   └── config.example.json      # Xray/V2Ray client configuration template
 ├── docs/
-│   └── BUILD-YOUR-OWN-VPN.md    # Guide to deploying your own cloud server
+│   ├── ARCHITECTURE.md          # Technical architecture, 3-layer routing & troubleshooting
+│   └── BUILD-YOUR-OWN-VPN.md    # Guide to deploying your own cloud proxy server
 ├── .gitignore                   # Git exclusion rules
 ├── LICENSE                      # MIT Open-Source License
 ├── README.md                    # Project documentation
 └── setup.sh                     # Automated Linux system installer
 ```
+
+---
+
+## 📚 Documentation
+
+- **[Technical Architecture & Reference Guide (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — Deep dive into rootless `systemd --user`, 3-layer system routing, cross-terminal env sync, supported URL schemas, and troubleshooting.
+- **[Cloud Proxy Server Deployment Blueprint (`docs/BUILD-YOUR-OWN-VPN.md`)](docs/BUILD-YOUR-OWN-VPN.md)** — Step-by-step guide to provisioning your own private VLESS REALITY/TLS cloud server with 3X-UI, TCP BBR, and SSH tunneling.
 
 ---
 
