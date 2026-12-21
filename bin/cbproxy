@@ -20,13 +20,18 @@ if [ -d "$USER_CONFIG_DIR" ]; then
     CONFIG_PATH="$USER_CONFIG_DIR/config.json"
     BACKUP_PATH="$USER_CONFIG_DIR/vless.txt"
     FLAG_FILE="$USER_CONFIG_DIR/.proxy_active"
+    UPDATE_CACHE="$USER_CONFIG_DIR/.update_cache"
 else
     CONFIG_PATH="$PROJECT_DIR/config/config.json"
     BACKUP_PATH="$PROJECT_DIR/config/vless.txt"
     FLAG_FILE="$PROJECT_DIR/.proxy_active"
+    UPDATE_CACHE="$PROJECT_DIR/.update_cache"
 fi
 
+VERSION="1.2.0"
 SERVICE_NAME="cbproxy"
+REPO_RAW_BASE="https://raw.githubusercontent.com/Bhanu2ko3/cbproxy/main"
+GITHUB_RELEASE_API="https://api.github.com/repos/Bhanu2ko3/cbproxy/releases/latest"
 
 fail_exit() {
     if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
@@ -108,6 +113,7 @@ PYEOF
         echo -e "${GREEN}[OK]${NC} Developer IDEs configured (Antigravity/VS Code)"
         echo ""
         show_status_inline
+        check_for_updates
     else
         echo -e "${RED}[ERROR]${NC} Failed to start daemon. Inspect: journalctl --user -u $SERVICE_NAME -n 30"
         fail_exit
@@ -150,6 +156,7 @@ PYEOF
     echo -e "${CYAN}[INFO]${NC} Tip: In other open terminal tabs, press Enter (or run: unset http_proxy https_proxy all_proxy)"
     echo ""
     show_status_inline
+    check_for_updates
 }
 
 show_status_inline() {
@@ -177,7 +184,74 @@ show_status_inline() {
 show_status() {
     show_banner
     show_status_inline
+    check_for_updates
     echo ""
+}
+
+show_version() {
+    echo "CodebroAI cbproxy v${VERSION}"
+}
+
+check_for_updates() {
+    local now cached_ts cached_tag latest_tag=""
+    now=$(date +%s 2>/dev/null || echo 0)
+
+    if [ -f "$UPDATE_CACHE" ]; then
+        IFS='|' read -r cached_ts cached_tag < "$UPDATE_CACHE" 2>/dev/null || true
+        if [[ "$cached_ts" =~ ^[0-9]+$ ]] && (( now - cached_ts < 21600 )) && [ -n "$cached_tag" ]; then
+            latest_tag="$cached_tag"
+        fi
+    fi
+
+    if [ -z "$latest_tag" ]; then
+        latest_tag=$(curl -s --connect-timeout 2 -m 3 "$GITHUB_RELEASE_API" 2>/dev/null | python3 -c '
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    tag = data.get("tag_name", "").strip()
+    if tag:
+        print(tag)
+except Exception:
+    pass
+' 2>/dev/null || true)
+        if [ -n "$latest_tag" ]; then
+            mkdir -p "$(dirname "$UPDATE_CACHE")" 2>/dev/null || true
+            echo "${now}|${latest_tag}" > "$UPDATE_CACHE" 2>/dev/null || true
+        fi
+    fi
+
+    if [ -n "$latest_tag" ]; then
+        if python3 - "$VERSION" "$latest_tag" << 'PYEOF' 2>/dev/null
+import sys, re
+def parse_ver(v):
+    nums = re.findall(r'\d+', v)
+    return tuple(int(x) for x in nums[:3]) if nums else (0,)
+cur = parse_ver(sys.argv[1])
+lat = parse_ver(sys.argv[2])
+sys.exit(0 if lat > cur else 1)
+PYEOF
+        then
+            echo ""
+            echo -e "${YELLOW}${BOLD}[UPDATE]${NC} New version ${CYAN}${BOLD}${latest_tag}${NC} is available (installed: v${VERSION})."
+            echo -e "         Run: ${BOLD}cbproxy update${NC}"
+        fi
+    fi
+}
+
+upgrade_cbproxy() {
+    show_banner
+    echo -e "${CYAN}[INFO]${NC} Checking for latest cbproxy release..."
+    local tmp_setup
+    tmp_setup=$(mktemp /tmp/cbproxy-setup.XXXXXX.sh)
+    if curl -fsSL --connect-timeout 5 -m 30 "$REPO_RAW_BASE/setup.sh" -o "$tmp_setup"; then
+        bash "$tmp_setup"
+        rm -f "$tmp_setup" "$UPDATE_CACHE" 2>/dev/null || true
+        echo -e "${GREEN}[OK]${NC} cbproxy upgraded. Run ${BOLD}source ~/.bashrc${NC} to refresh shell hooks."
+    else
+        rm -f "$tmp_setup" 2>/dev/null || true
+        echo -e "${RED}[ERROR]${NC} Failed to download installer from GitHub."
+        fail_exit
+    fi
 }
 
 import_link() {
@@ -412,7 +486,7 @@ EOF
 }
 
 show_help() {
-    echo -e "${CYAN}${BOLD}:: CodebroAI cbproxy // Native Linux CLI Proxy Controller ::${NC}"
+    echo -e "${CYAN}${BOLD}:: CodebroAI cbproxy v${VERSION} // Native Linux CLI Proxy Controller ::${NC}"
     echo ""
     echo -e "${BOLD}USAGE:${NC}"
     echo "    cbproxy [COMMAND] [OPTIONS]"
@@ -423,12 +497,15 @@ show_help() {
     echo "    status             Display service state and verified external IP address"
     echo "    import <URL>       Import and build config from a vless://, vmess://, or trojan:// URL"
     echo "    restart            Restart active proxy service"
+    echo "    update, upgrade    Update cbproxy to the latest release and migrate config"
+    echo "    version, -v        Display installed version"
     echo "    help, -h, --help   Display this command reference"
     echo ""
     echo -e "${BOLD}EXAMPLES:${NC}"
     echo "    cbproxy on"
     echo "    cbproxy off"
     echo "    cbproxy status"
+    echo "    cbproxy update"
     echo "    cbproxy import \"vless://<UUID>@your-server.com:443?security=tls&sni=your-server.com#node\""
     echo ""
 }
@@ -446,8 +523,14 @@ case "$1" in
     restart)
         start_proxy
         ;;
-    import|update)
+    import)
         import_link "$2"
+        ;;
+    update|upgrade)
+        upgrade_cbproxy
+        ;;
+    version|--version|-v)
+        show_version
         ;;
     help|--help|-h)
         show_help

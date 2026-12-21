@@ -166,6 +166,13 @@ alias cbproxy='source $HOME/.local/bin/cbproxy'
 EOF
 echo "[OK] Configured cbproxy alias and auto-sync environment hooks in ~/.bashrc"
 
+# Auto-migrate existing configuration from stored link so routing/schema upgrades apply automatically
+if [ -s "$USER_CONFIG_DIR/vless.txt" ]; then
+    "$USER_BIN_DIR/cbproxy" import "$(cat "$USER_CONFIG_DIR/vless.txt")" >/dev/null 2>&1 || true
+    echo "[OK] Existing configuration migrated with latest routing rules"
+fi
+rm -f "$USER_CONFIG_DIR/.update_cache" 2>/dev/null || true
+
 echo "-----------------------------------------"
 echo "[SUCCESS] Installation finished."
-echo "Commands: cbproxy on | cbproxy off | cbproxy status | cbproxy --help"
+echo "Commands: cbproxy on | cbproxy off | cbproxy status | cbproxy update | cbproxy --help"

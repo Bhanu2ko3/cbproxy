@@ -1,5 +1,6 @@
 # Runtime dynamic files
 .proxy_active
+.update_cache
 *.log
 *.tmp
 .DS_Store

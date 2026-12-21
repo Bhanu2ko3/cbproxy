@@ -130,6 +130,8 @@ COMMANDS:
     status             Show systemd daemon status and verified public exit IP
     import <URL>       Parse vless://, vmess://, or trojan:// URL & rebuild config
     restart            Restart active proxy daemon
+    update, upgrade    Self-update cbproxy to the latest GitHub release & migrate config
+    version, -v        Show installed version
     help, -h, --help   Show command help
 ```
 
