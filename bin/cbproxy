@@ -62,16 +62,18 @@ start_proxy() {
         echo -e "     >> SOCKS5 Inbound : 127.0.0.1:10808"
         echo -e "     >> HTTP Inbound   : 127.0.0.1:10809"
         
-        # Apply GNOME System Proxy for Browsers
+        # Apply GNOME System Proxy for Browsers (bypass private LAN & local hostnames)
         gsettings set org.gnome.system.proxy mode 'manual' 2>/dev/null || true
         gsettings set org.gnome.system.proxy.http host '127.0.0.1' 2>/dev/null || true
         gsettings set org.gnome.system.proxy.http port 10809 2>/dev/null || true
         gsettings set org.gnome.system.proxy.https host '127.0.0.1' 2>/dev/null || true
         gsettings set org.gnome.system.proxy.https port 10809 2>/dev/null || true
-        echo -e "${GREEN}[OK]${NC} GNOME desktop proxy configured to 127.0.0.1:10809"
+        gsettings set org.gnome.system.proxy ignore-hosts "['localhost', '127.0.0.0/8', '::1', '192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '*.local']" 2>/dev/null || true
+        echo -e "${GREEN}[OK]${NC} GNOME desktop proxy configured to 127.0.0.1:10809 (LAN bypass enabled)"
         
         # Session & Terminal Environment
-        systemctl --user set-environment http_proxy=http://127.0.0.1:10809 https_proxy=http://127.0.0.1:10809 all_proxy=socks5://127.0.0.1:10808 HTTP_PROXY=http://127.0.0.1:10809 HTTPS_PROXY=http://127.0.0.1:10809 ALL_PROXY=socks5://127.0.0.1:10808 2>/dev/null || true
+        local bypass_list="localhost,127.0.0.1,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,.local"
+        systemctl --user set-environment http_proxy=http://127.0.0.1:10809 https_proxy=http://127.0.0.1:10809 all_proxy=socks5://127.0.0.1:10808 HTTP_PROXY=http://127.0.0.1:10809 HTTPS_PROXY=http://127.0.0.1:10809 ALL_PROXY=socks5://127.0.0.1:10808 no_proxy="$bypass_list" NO_PROXY="$bypass_list" 2>/dev/null || true
         touch "$FLAG_FILE"
         export http_proxy="http://127.0.0.1:10809"
         export https_proxy="http://127.0.0.1:10809"
@@ -79,6 +81,8 @@ start_proxy() {
         export HTTP_PROXY="http://127.0.0.1:10809"
         export HTTPS_PROXY="http://127.0.0.1:10809"
         export ALL_PROXY="socks5://127.0.0.1:10808"
+        export no_proxy="$bypass_list"
+        export NO_PROXY="$bypass_list"
         echo -e "${GREEN}[OK]${NC} Terminal environment variables injected"
 
         # IDE Auto-Detection & Hot-Reload
@@ -117,9 +121,9 @@ stop_proxy() {
     
     # Disable GNOME System Proxy
     gsettings set org.gnome.system.proxy mode 'none' 2>/dev/null || true
-    systemctl --user unset-environment http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY 2>/dev/null || true
+    systemctl --user unset-environment http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY 2>/dev/null || true
     rm -f "$FLAG_FILE" "$USER_CONFIG_DIR/.proxy_active" "$PROJECT_DIR/.proxy_active" 2>/dev/null || true
-    unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+    unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY
     
     # Reset Developer IDEs to direct connection
     python3 - << 'PYEOF' 2>/dev/null || true
@@ -330,6 +334,8 @@ try:
         print("[ERROR] Unsupported format. Link must start with vless://, vmess://, or trojan://", file=sys.stderr)
         sys.exit(1)
 
+    outbound["tag"] = "proxy"
+
     config = {
         "log": {
             "loglevel": "warning"
@@ -350,7 +356,39 @@ try:
                 "protocol": "http"
             }
         ],
-        "outbounds": [outbound]
+        "outbounds": [
+            outbound,
+            {
+                "protocol": "freedom",
+                "tag": "direct"
+            }
+        ],
+        "routing": {
+            "domainStrategy": "AsIs",
+            "rules": [
+                {
+                    "type": "field",
+                    "ip": [
+                        "127.0.0.0/8",
+                        "10.0.0.0/8",
+                        "172.16.0.0/12",
+                        "192.168.0.0/16",
+                        "::1/128",
+                        "fc00::/7",
+                        "fe80::/10"
+                    ],
+                    "outboundTag": "direct"
+                },
+                {
+                    "type": "field",
+                    "domain": [
+                        "localhost",
+                        "regexp:.*\\.local$"
+                    ],
+                    "outboundTag": "direct"
+                }
+            ]
+        }
     }
 
     with open(config_path, "w") as f:

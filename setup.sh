@@ -150,8 +150,10 @@ _cbproxy_sync_env() {
         export HTTP_PROXY="http://127.0.0.1:10809"
         export HTTPS_PROXY="http://127.0.0.1:10809"
         export ALL_PROXY="socks5://127.0.0.1:10808"
+        export no_proxy="localhost,127.0.0.1,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,.local"
+        export NO_PROXY="$no_proxy"
     elif [ "${http_proxy:-}" = "http://127.0.0.1:10809" ] || [ "${HTTP_PROXY:-}" = "http://127.0.0.1:10809" ] || [ "${https_proxy:-}" = "http://127.0.0.1:10809" ]; then
-        unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+        unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY
     fi
 }
 _cbproxy_sync_env
